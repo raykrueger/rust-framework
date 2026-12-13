@@ -509,6 +509,24 @@ app.get("/posts")
 | `assert_see_text_in_order(&[..])` | That the body's text contains each string in sequence |
 | `assert_see_html(markup)`, `assert_dont_see_html(markup)` | That the body contains the raw HTML markup verbatim (or doesn't) |
 
+<a name="binary-bodies"></a>
+### Binary bodies
+
+For a binary response — a generated PDF, an image, a DER certificate revocation list — compare the
+raw bytes with [`bytes()`](#inspecting-responses-directly) and `assert_body`. Never compare such a
+body through `text()`: it replaces invalid UTF-8 with `\u{fffd}`, so the original bytes cannot
+survive the round trip:
+
+```rust
+let response = app.get("/invoices/1/download.pdf").await;
+
+response.assert_ok().assert_body(&expected_pdf_bytes);
+assert_eq!(response.bytes().len(), 1_204);
+```
+
+A mismatch reports the two lengths, the first differing byte, and both bytes in hexadecimal —
+enough to pinpoint the difference without dumping a body that may be large or unprintable.
+
 <a name="validation-assertions"></a>
 ### Validation assertions
 
@@ -537,7 +555,7 @@ app.post("/settings/password")
 <a name="inspecting-responses-directly"></a>
 ### Inspecting responses directly
 
-For custom assertions beyond these helpers, inspect the response directly with `status()`, `header(name)`, `cookie(name)`, `text()`, and `json()`. Because each assertion borrows the response, bind it to a variable if you also want to reuse its cookies or print its body while debugging:
+For custom assertions beyond these helpers, inspect the response directly with `status()`, `header(name)`, `cookie(name)`, `text()`, `bytes()`, and `json()`. Because each assertion borrows the response, bind it to a variable if you also want to reuse its cookies or print its body while debugging:
 
 ```rust
 let response = app.get("/posts").await;

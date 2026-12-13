@@ -7,6 +7,7 @@ mod cache_lock;
 #[cfg(unix)]
 mod console_signals;
 mod event;
+mod http_bytes;
 mod http_sse;
 mod mail_attachment;
 mod mail_pending;

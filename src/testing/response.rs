@@ -297,6 +297,74 @@ impl TestResponse {
         }
     }
 
+    /// The response's body as raw bytes, exactly as received.
+    ///
+    /// Unlike [`text`](Self::text), which replaces invalid UTF-8 with `\u{fffd}` and would corrupt
+    /// anything binary, this never alters the body: images, PDFs, and other binary downloads can
+    /// be compared byte for byte, with [`assert_body`](Self::assert_body) as the chained assertion.
+    ///
+    /// ```no_run
+    /// # use laravel::testing::MakesHttpRequests;
+    /// # async fn test(app: laravel::Application) {
+    /// let response = app.get("/invoices/1/download").await;
+    ///
+    /// response.assert_ok();
+    /// assert_eq!(response.bytes().len(), 1_204);
+    /// # }
+    /// ```
+    pub fn bytes(&self) -> &[u8] {
+        &self.body
+    }
+
+    /// Assert that the body equals the given bytes, byte for byte.
+    ///
+    /// Use this instead of comparing [`text`](Self::text) when the response is binary: `text`
+    /// replaces invalid UTF-8, so a round trip through it cannot reconstruct the body. The failure
+    /// report names the lengths, the first differing byte, and both bytes in hexadecimal rather
+    /// than dumping a body that may be large or unprintable.
+    ///
+    /// ```no_run
+    /// # use laravel::testing::MakesHttpRequests;
+    /// # async fn test(app: laravel::Application) {
+    /// let expected = std::fs::read("tests/fixtures/report.pdf").unwrap();
+    /// let response = app.get("/invoices/1/download").await;
+    ///
+    /// response.assert_ok().assert_body(&expected);
+    /// # }
+    /// ```
+    ///
+    /// A body that fails part way through still needs
+    /// [`assert_body_failed`](Self::assert_body_failed) first; without it, the incomplete body
+    /// fails the test when the response drops.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the body differs.
+    #[track_caller]
+    pub fn assert_body(&self, expected: &[u8]) -> &Self {
+        let actual: &[u8] = &self.body;
+        if actual == expected {
+            return self;
+        }
+
+        let offset = actual
+            .iter()
+            .zip(expected)
+            .position(|(actual, expected)| actual != expected)
+            .unwrap_or_else(|| actual.len().min(expected.len()));
+        let first_actual = actual.get(offset).map(|byte| format!("{byte:02x}"));
+        let first_expected = expected.get(offset).map(|byte| format!("{byte:02x}"));
+
+        panic!(
+            "expected a body of {} bytes, got {}\nfirst difference at byte {offset}: expected byte {}, actual byte {}\n\n{}",
+            expected.len(),
+            actual.len(),
+            first_expected.as_deref().unwrap_or("(none)"),
+            first_actual.as_deref().unwrap_or("(none)"),
+            self.summary()
+        );
+    }
+
     /// Assert the status code, as a number or a [`StatusCode`].
     ///
     /// # Panics
